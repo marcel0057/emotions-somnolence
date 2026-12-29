@@ -6,7 +6,7 @@ import time
 import cv2
 
 from vigie.alerte import Alerte
-from vigie.analyse import Analyse
+from vigie.analyse import BAILLEMENTS_MAX, Analyse
 from vigie.ecran import images
 
 TITRE = "Emotions et somnolence"
@@ -33,7 +33,10 @@ def main():
         if etat:
             phases.add(etat.phase)
             if etat.phase == "endormi":
-                alerte.sonner(instant)
+                alerte.dire("somnolence", instant)
+            elif etat.baillement:
+                fatigue = etat.baillements >= BAILLEMENTS_MAX
+                alerte.dire("somnolence" if fatigue else "baillement", instant)
         if args.sortie:
             if video is None:
                 hauteur, largeur = rendu.shape[:2]
@@ -46,7 +49,7 @@ def main():
             if touche in (27, ord("q")):
                 break
             if touche == ord("c"):
-                analyse.somnolence.recommencer()
+                analyse.recommencer()
             if touche == ord("d"):
                 analyse.details = not analyse.details
     if video:

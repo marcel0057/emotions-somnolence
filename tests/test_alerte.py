@@ -1,17 +1,20 @@
 import wave
 
-from vigie.alerte import SON, Alerte
+import pytest
+
+from vigie.alerte import SONS, Alerte
 
 
-def test_le_message_ne_se_chevauche_pas():
-    with wave.open(str(SON)) as son:
+@pytest.mark.parametrize("message", ["somnolence", "baillement"])
+def test_les_messages_ne_se_chevauchent_pas(message):
+    with wave.open(str(SONS / f"{message}.wav")) as son:
         duree = son.getnframes() / son.getframerate()
     assert duree < Alerte().intervalle
 
 
 def test_l_alerte_se_repete_toutes_les_cinq_secondes():
     lectures = []
-    alerte = Alerte(lecture=lambda: lectures.append(1))
+    alerte = Alerte(lecture=lectures.append)
     for i in range(110):  # 11 secondes à 10 images par seconde
-        alerte.sonner(i / 10)
-    assert len(lectures) == 3
+        alerte.dire("somnolence", i / 10)
+    assert [fichier.name for fichier in lectures] == ["somnolence.wav"] * 3
