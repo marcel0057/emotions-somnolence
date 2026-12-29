@@ -2,7 +2,9 @@
 
 ## Non publié
 
-- Alerte quand la tête se baisse, même si le visage sort du champ (#19)
+- Alerte quand on s'endort et que la tête tombe, même si le visage sort du champ (#19)
+- Baisser la tête en étant réveillé ne déclenche plus rien, et une tête un peu penchée est acceptée (#21)
+- La touche D affiche les mesures à l'écran (#21)
 - Le bip est suivi d'une voix qui dit « État de somnolence constaté » (#19)
 - Le téléchargement des modèles affiche son avancement, et Ctrl+C l'arrête proprement (#17)
 
