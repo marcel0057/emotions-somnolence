@@ -1,5 +1,9 @@
 # Changelog
 
+## Non publié
+
+- Le téléchargement des modèles affiche son avancement, et Ctrl+C l'arrête proprement (#17)
+
 ## 1.0.0 (29 décembre 2026)
 
 Première version publiée.
