@@ -23,7 +23,8 @@ class MesureYeux:
     """Mesure l'ouverture moyenne des deux yeux dans un visage."""
 
     def __init__(self):
-        self.maillage = mp.solutions.face_mesh.FaceMesh(max_num_faces=1)
+        self.maillage = mp.solutions.face_mesh.FaceMesh(
+            max_num_faces=1, refine_landmarks=True)  # contours des paupières plus précis
 
     def mesurer(self, image: np.ndarray) -> float | None:
         resultat = self.maillage.process(cv2.cvtColor(image, cv2.COLOR_BGR2RGB))
@@ -47,13 +48,16 @@ class DetecteurSomnolence:
 
     Le seuil est propre à chaque personne : on mesure ses yeux ouverts pendant
     quelques secondes, puis on considère l'œil fermé sous 70 % de cette valeur.
+    Il ne redevient ouvert qu'au-dessus de 80 % : sans cet écart, une mesure qui
+    tremble autour du seuil remettrait sans cesse le chronomètre à zéro.
     Tout est compté en secondes et non en images.
     """
 
-    def __init__(self, calibrage=3.0, ratio=0.70, alerte=1.5, fenetre=60.0,
-                 perclos_max=0.20, recul_min=20.0):
+    def __init__(self, calibrage=3.0, ratio=0.70, ratio_reouverture=0.80, alerte=1.5,
+                 fenetre=60.0, perclos_max=0.20, recul_min=20.0):
         self.calibrage = calibrage
         self.ratio = ratio
+        self.ratio_reouverture = ratio_reouverture
         self.alerte = alerte
         self.fenetre = fenetre
         self.perclos_max = perclos_max
@@ -62,6 +66,7 @@ class DetecteurSomnolence:
 
     def recommencer(self):
         self.reference: float | None = None  # ouverture normale de cette personne
+        self.ferme = False
         self.debut: float | None = None
         self.mesures: list[float] = []
         self.historique: deque = deque()  # (instant, durée, fermé)
@@ -72,6 +77,7 @@ class DetecteurSomnolence:
         if ouverture is None:  # visage perdu : on ne conclut rien
             self.precedent = None
             self.ferme_depuis = None
+            self.ferme = False
             return Etat("calibrage" if self.reference is None else "éveillé", 0.0, self.perclos())
 
         if self.reference is None:
@@ -83,14 +89,15 @@ class DetecteurSomnolence:
             # Le 75e centile ignore les clignements survenus pendant le calibrage.
             self.reference = float(np.percentile(self.mesures, 75))
 
-        ferme = ouverture < self.ratio * self.reference
+        ratio = self.ratio_reouverture if self.ferme else self.ratio
+        self.ferme = ouverture < ratio * self.reference
         if self.precedent is not None:
-            self.historique.append((instant, instant - self.precedent, ferme))
+            self.historique.append((instant, instant - self.precedent, self.ferme))
         self.precedent = instant
         while self.historique and instant - self.historique[0][0] > self.fenetre:
             self.historique.popleft()
 
-        if not ferme:
+        if not self.ferme:
             self.ferme_depuis = None
         elif self.ferme_depuis is None:
             self.ferme_depuis = instant

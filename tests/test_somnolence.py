@@ -48,6 +48,13 @@ def test_cligner_pendant_le_calibrage():
     assert detecteur.reference == pytest.approx(0.3)
 
 
+def test_mesure_qui_tremble_autour_du_seuil():
+    # Yeux fermés mesurés tantôt à 0,20, tantôt à 0,22 pour un seuil de 0,21.
+    detecteur = DetecteurSomnolence()
+    etats, _ = jouer(detecteur, [(4, 0.3)] + [(0.1, 0.20), (0.1, 0.22)] * 10)
+    assert etats[-1].phase == "endormi"
+
+
 def test_fatigue_par_fermetures_repetees():
     etats, _ = jouer(DetecteurSomnolence(), [(4, 0.3)] + [(1.5, 0.3), (0.8, 0.08)] * 15)
     assert etats[-1].phase == "fatigué"
