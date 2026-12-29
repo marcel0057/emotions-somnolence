@@ -15,7 +15,7 @@ pip install -r requirements.txt
 python demo.py
 ```
 
-Les trois modèles (44 Mo) se téléchargent au premier lancement et leur empreinte SHA-256 est vérifiée.
+Les trois modèles (55 Mo) se téléchargent au premier lancement et leur empreinte SHA-256 est vérifiée.
 
 Regarde la caméra la tête droite et les yeux ouverts pendant les trois premières secondes : c'est le calibrage. `C` le relance, `D` affiche les mesures, `Q` quitte.
 
@@ -32,8 +32,8 @@ Regarde la caméra la tête droite et les yeux ouverts pendant les trois premiè
 ## Fonctionnement
 
 1. YuNet trouve les visages et cinq points de repère (yeux, nez, coins de la bouche).
-2. Chaque visage est redressé sur un gabarit de 112 x 112 pixels.
-3. Un MobileFaceNet donne une probabilité pour chacune des sept expressions. Une moyenne sur une demi-seconde évite que l'étiquette clignote, et sous 45 % le programme affiche « incertain ».
+2. Chaque visage est découpé dans un carré et tourné pour que les yeux soient à l'horizontale.
+3. Un EfficientNet-B0 donne une probabilité pour chacune des sept expressions, cinq fois par seconde. Une moyenne sur une demi-seconde évite que l'étiquette clignote, et sous 40 % le programme affiche « incertain ».
 4. MediaPipe place des points sur les paupières. Le rapport entre la hauteur et la largeur de l'œil (EAR) chute quand il se ferme.
 5. Deux autres points, le front et le menton, donnent l'inclinaison de la tête.
 
@@ -57,7 +57,7 @@ Les réglages ont été choisis sur ces mêmes enregistrements, donc le résulta
 
 ```
 vigie/
-  visages.py      détection, alignement, suivi d'une image à l'autre
+  visages.py      détection, recadrage, suivi d'une image à l'autre
   emotions.py     classification et lissage
   somnolence.py   yeux fermés, tête baissée, calibrage
   baillement.py   bouche ouverte, main devant la bouche
@@ -68,22 +68,31 @@ vigie/
 
 ## Modèles utilisés
 
-Les réseaux de neurones sont pré-entraînés. Le projet porte sur ce qu'il y a autour : l'alignement, le suivi, le lissage, la détection de somnolence, l'évaluation et les tests.
+Les réseaux de neurones sont pré-entraînés. Le projet porte sur ce qu'il y a autour : le recadrage, le suivi, le lissage, la détection de somnolence, l'évaluation et les tests.
 
 | Modèle | Rôle | Licence |
 |---|---|---|
 | [YuNet](https://github.com/opencv/opencv_zoo/tree/main/models/face_detection_yunet) | détection | MIT |
-| [MobileFaceNet, Progressive Teacher](https://github.com/opencv/opencv_zoo/tree/main/models/facial_expression_recognition) | expressions | Apache 2.0 |
+| [EfficientNet-B0, HSEmotion](https://github.com/HSE-asavchenko/face-emotion-recognition) | expressions | Apache 2.0 |
 | [SFace](https://github.com/opencv/opencv_zoo/tree/main/models/face_recognition_sface) | identité | Apache 2.0 |
 | [MediaPipe Face Mesh](https://github.com/google-ai-edge/mediapipe) | paupières, lèvres, inclinaison | Apache 2.0 |
 | [MediaPipe Hands](https://github.com/google-ai-edge/mediapipe) | main devant la bouche | Apache 2.0 |
 
-OpenCV Zoo annonce 88,27 % de bonnes réponses sur RAF-DB pour le modèle d'expressions. Ce score n'a pas été remesuré ici. `evaluer.py` permet de le faire sur ses propres images.
+J'ai d'abord utilisé le MobileFaceNet d'OpenCV Zoo, mais il ne reconnaissait presque jamais la colère. Comparaison sur KDEF, un jeu de photos prises en studio (2 934 photos pour l'ancien modèle, une sur deux pour le nouveau) :
+
+| | MobileFaceNet | EfficientNet-B0 |
+|---|---|---|
+| Bonnes réponses | 66 % | 85 % |
+| Colère reconnue | 24 % | 78 % |
+| Peur reconnue | 4 % | 60 % |
+
+Devant une webcam, le score sera plus bas. `evaluer.py` permet de le mesurer sur ses propres images.
 
 Les messages du dossier `sons` sont une voix de synthèse, générée avec [Piper](https://github.com/OHF-Voice/piper1-gpl) et la voix française SIWIS (CC BY 4.0).
 
 ## Limites
 
+- La peur est souvent prise pour de la surprise, et la colère parfois pour du dégoût.
 - Le modèle lit une expression, pas ce que la personne ressent. On peut sourire en étant triste.
 - Il se trompe plus souvent de profil, dans le noir ou avec un visage en partie caché, et ses erreurs peuvent varier selon l'âge ou la couleur de peau.
 - Lire longtemps sur son téléphone, les paupières très basses, peut encore ressembler à des yeux fermés.

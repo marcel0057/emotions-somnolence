@@ -5,20 +5,21 @@ import urllib.request
 from pathlib import Path
 
 DOSSIER = Path(__file__).resolve().parent.parent / "modeles"
-BASE = "https://media.githubusercontent.com/media/opencv/opencv_zoo/main/models"
+OPENCV = "https://media.githubusercontent.com/media/opencv/opencv_zoo/main/models"
+HSEMOTION = ("https://raw.githubusercontent.com/HSE-asavchenko/face-emotion-recognition/"
+             "8de2d590c5d6174cd6c381848db64da54daff46f/models/affectnet_emotions/onnx")
 
 MODELES = {
     "detection": (
-        "face_detection_yunet/face_detection_yunet_2023mar.onnx",
+        f"{OPENCV}/face_detection_yunet/face_detection_yunet_2023mar.onnx",
         "8f2383e4dd3cfbb4553ea8718107fc0423210dc964f9f4280604804ed2552fa4",
     ),
     "emotion": (
-        "facial_expression_recognition/"
-        "facial_expression_recognition_mobilefacenet_2022july.onnx",
-        "4f61307602fc089ce20488a31d4e4614e3c9753a7d6c41578c854858b183e1a9",
+        f"{HSEMOTION}/enet_b0_8_best_afew.onnx",
+        "7aa2ea31c1311f4f8aa9d3fdb085d418dd4e7a48c4b9ed41df8c044f91d0213f",
     ),
     "identite": (
-        "face_recognition_sface/face_recognition_sface_2021dec.onnx",
+        f"{OPENCV}/face_recognition_sface/face_recognition_sface_2021dec.onnx",
         "0ba9fbfa01b5270c96627c4ef784da859931e02f04419c829e83484087c34e79",
     ),
 }
@@ -36,8 +37,8 @@ def afficher_avancement(blocs: int, taille_bloc: int, total: int) -> None:
 
 def chemin(nom: str) -> str:
     """Renvoie le chemin du modèle, en le téléchargeant au premier appel."""
-    relatif, attendue = MODELES[nom]
-    fichier = DOSSIER / Path(relatif).name
+    adresse, attendue = MODELES[nom]
+    fichier = DOSSIER / adresse.rsplit("/", 1)[-1]
     if fichier.exists() and empreinte(fichier) == attendue:
         return str(fichier)
 
@@ -45,7 +46,7 @@ def chemin(nom: str) -> str:
     print(f"Téléchargement de {fichier.name}...")
     temporaire = fichier.with_suffix(".part")
     try:
-        urllib.request.urlretrieve(f"{BASE}/{relatif}", temporaire, afficher_avancement)
+        urllib.request.urlretrieve(adresse, temporaire, afficher_avancement)
     except KeyboardInterrupt:
         temporaire.unlink(missing_ok=True)
         raise SystemExit("\nTéléchargement arrêté. Relance le script pour recommencer.") from None

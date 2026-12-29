@@ -1,4 +1,4 @@
-"""Détection, alignement et suivi des visages."""
+"""Détection, recadrage et suivi des visages."""
 
 from dataclasses import dataclass, field
 
@@ -6,13 +6,6 @@ import cv2
 import numpy as np
 
 from .modeles import chemin
-
-# Position des yeux, du nez et de la bouche dans une image de 112 x 112.
-# Tous les visages sont ramenés sur ce gabarit avant d'être analysés.
-GABARIT = np.float32(
-    [[38.2946, 51.6963], [73.5318, 51.5014], [56.0252, 71.7366],
-     [41.5493, 92.3655], [70.7299, 92.2041]]
-)
 
 
 class DetecteurVisages:
@@ -28,16 +21,18 @@ class DetecteurVisages:
         return np.empty((0, 15), np.float32) if visages is None else visages
 
 
-def aligner(image: np.ndarray, visage: np.ndarray) -> np.ndarray:
-    """Redresse et recadre un visage en 112 x 112."""
-    # Rotation, zoom et translation (a, b, tx, ty) qui rapprochent le plus les
-    # 5 points du gabarit, au sens des moindres carrés.
-    x, y = visage[4:14].reshape(5, 2).T.astype(np.float64)
-    zero, un = np.zeros(5), np.ones(5)
-    systeme = np.vstack([np.column_stack([x, -y, un, zero]),
-                         np.column_stack([y, x, zero, un])])
-    a, b, tx, ty = np.linalg.lstsq(systeme, GABARIT.T.ravel(), rcond=None)[0]
-    return cv2.warpAffine(image, np.array([[a, -b, tx], [b, a, ty]]), (112, 112))
+def recadrer(image: np.ndarray, visage: np.ndarray, taille: int) -> np.ndarray:
+    """Découpe un carré autour du visage, tourné pour que les yeux soient à l'horizontale."""
+    x, y, largeur, hauteur = visage[:4]
+    oeil_1, oeil_2 = visage[4:6], visage[6:8]
+    dx, dy = oeil_2 - oeil_1
+    angle = float(np.degrees(np.arctan2(dy, dx)))
+    zoom = taille / (1.2 * max(largeur, hauteur))  # un peu de marge autour du visage
+    centre = (float(x + largeur / 2), float(y + hauteur / 2))
+    transformation = cv2.getRotationMatrix2D(centre, angle, float(zoom))
+    transformation[:, 2] += taille / 2 - np.array(centre)
+    return cv2.warpAffine(image, transformation, (taille, taille), flags=cv2.INTER_AREA,
+                          borderMode=cv2.BORDER_REPLICATE)
 
 
 @dataclass

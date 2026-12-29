@@ -14,6 +14,7 @@ COULEURS = {"calibrage": BLANC, "éveillé": VERT, "fatigué": ORANGE, "endormi"
 
 
 PATIENCE = 10.0  # secondes pendant lesquelles on attend le retour d'un visage
+INTERVALLE_EMOTION = 0.2  # le modèle est lent : cinq mesures par seconde suffisent
 BAILLEMENTS_MAX = 3  # en cinq minutes, au-delà la personne est considérée comme fatiguée
 
 
@@ -48,8 +49,13 @@ class Analyse:
         for piste in pistes:
             memoire = piste.memoire
             lissage = memoire.setdefault("lissage", Lissage())
-            emotion, confiance = lissage.ajouter(
-                self.emotions.probabilites(image, piste.visage), instant)
+            # Une main sur la bouche ou un bâillement fausse l'expression : on la fige.
+            gene = piste.numero == self.principal and (
+                self.mains.resultat or self.baillement.en_cours(instant))
+            if instant >= memoire.get("prochaine", 0) and not gene:
+                lissage.ajouter(self.emotions.probabilites(image, piste.visage), instant)
+                memoire["prochaine"] = instant + INTERVALLE_EMOTION
+            emotion, confiance = lissage.lire()
             if self.annuaire and self.annuaire.personnes and instant >= memoire.get("verif", 0):
                 memoire["nom"], _ = self.annuaire.reconnaitre(
                     self.annuaire.empreinte(image, piste.visage))
