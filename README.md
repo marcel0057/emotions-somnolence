@@ -1,6 +1,6 @@
 # Émotions et somnolence à la webcam
 
-Ce programme lit l'expression d'un visage en direct (joie, tristesse, colère, peur, dégoût, surprise ou neutre) et sonne quand la personne garde les yeux fermés plus d'une seconde et demie. Il peut aussi reconnaître les personnes qui ont accepté d'être enregistrées.
+Ce programme lit l'expression d'un visage en direct (joie, tristesse, colère, peur, dégoût, surprise ou neutre) et donne l'alerte quand la personne garde les yeux fermés ou la tête baissée plus d'une seconde et demie : trois bips, puis une voix qui dit « État de somnolence constaté ». Il peut aussi reconnaître les personnes qui ont accepté d'être enregistrées.
 
 Tout se passe sur le PC, sans carte graphique et sans envoyer d'image sur Internet.
 
@@ -17,7 +17,7 @@ python demo.py
 
 Les trois modèles (44 Mo) se téléchargent au premier lancement et leur empreinte SHA-256 est vérifiée.
 
-Regarde la caméra les yeux ouverts pendant les trois premières secondes : c'est le calibrage. `C` le relance, `Q` quitte.
+Regarde la caméra la tête droite et les yeux ouverts pendant les trois premières secondes : c'est le calibrage. `C` le relance, `Q` quitte.
 
 ## Commandes
 
@@ -35,14 +35,18 @@ Regarde la caméra les yeux ouverts pendant les trois premières secondes : c'es
 2. Chaque visage est redressé sur un gabarit de 112 x 112 pixels.
 3. Un MobileFaceNet donne une probabilité pour chacune des sept expressions. Une moyenne sur une demi-seconde évite que l'étiquette clignote, et sous 45 % le programme affiche « incertain ».
 4. MediaPipe place des points sur les paupières. Le rapport entre la hauteur et la largeur de l'œil (EAR) chute quand il se ferme.
+5. Deux autres points, le front et le menton, donnent l'inclinaison de la tête.
 
 Pour la somnolence, le seuil dépend de chaque personne. Le programme mesure l'ouverture normale des yeux, puis les considère fermés sous 70 % de cette valeur et rouverts au-dessus de 80 %. Il suit aussi la part du temps passée les yeux fermés sur une minute (PERCLOS), un signe de fatigue. Les durées sont comptées en secondes, donc le résultat ne dépend pas de la vitesse du PC.
+
+La tête est considérée comme baissée à 20° de plus que pendant le calibrage. Au-delà de 45° environ, le visage n'est plus détecté : s'il disparaît pendant que la tête descend, l'alerte continue jusqu'à son retour, avec un maximum de 20 secondes.
 
 ```
 vigie/
   visages.py      détection, alignement, suivi d'une image à l'autre
   emotions.py     classification et lissage
-  somnolence.py   ouverture des yeux, calibrage, alerte
+  somnolence.py   yeux fermés, tête baissée, calibrage
+  alerte.py       bips et message vocal
   identite.py     reconnaissance des personnes enregistrées
   analyse.py      assemblage et dessin
 ```
@@ -60,10 +64,13 @@ Les réseaux de neurones sont pré-entraînés. Le projet porte sur ce qu'il y a
 
 OpenCV Zoo annonce 88,27 % de bonnes réponses sur RAF-DB pour le modèle d'expressions. Ce score n'a pas été remesuré ici. `evaluer.py` permet de le faire sur ses propres images.
 
+Le message de `sons/alerte.wav` est une voix de synthèse, générée avec [Piper](https://github.com/OHF-Voice/piper1-gpl) et la voix française SIWIS (CC BY 4.0).
+
 ## Limites
 
 - Le modèle lit une expression, pas ce que la personne ressent. On peut sourire en étant triste.
 - Il se trompe plus souvent de profil, dans le noir ou avec un visage en partie caché, et ses erreurs peuvent varier selon l'âge ou la couleur de peau.
+- Regarder son téléphone ou son clavier plus d'une seconde et demie déclenche aussi l'alerte : le programme voit une tête baissée, il ne sait pas pourquoi.
 - Des lunettes de soleil rendent la détection de somnolence inutilisable.
 - C'est un projet d'étude. Il ne doit pas servir à surveiller un conducteur.
 - Les empreintes des visages sont des données biométriques. Elles restent dans `visages/`, un dossier exclu de Git, et il suffit de supprimer un fichier pour oublier quelqu'un.
