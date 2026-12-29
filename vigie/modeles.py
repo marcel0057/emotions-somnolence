@@ -1,0 +1,37 @@
+"""Téléchargement des modèles, avec contrôle de leur empreinte SHA-256."""
+
+import hashlib
+import urllib.request
+from pathlib import Path
+
+DOSSIER = Path(__file__).resolve().parent.parent / "modeles"
+BASE = "https://media.githubusercontent.com/media/opencv/opencv_zoo/main/models"
+
+MODELES = {
+    "detection": (
+        "face_detection_yunet/face_detection_yunet_2023mar.onnx",
+        "8f2383e4dd3cfbb4553ea8718107fc0423210dc964f9f4280604804ed2552fa4",
+    ),
+}
+
+
+def empreinte(fichier: Path) -> str:
+    return hashlib.sha256(fichier.read_bytes()).hexdigest()
+
+
+def chemin(nom: str) -> str:
+    """Renvoie le chemin du modèle, en le téléchargeant au premier appel."""
+    relatif, attendue = MODELES[nom]
+    fichier = DOSSIER / Path(relatif).name
+    if fichier.exists() and empreinte(fichier) == attendue:
+        return str(fichier)
+
+    DOSSIER.mkdir(exist_ok=True)
+    print(f"Téléchargement de {fichier.name}...")
+    temporaire = fichier.with_suffix(".part")
+    urllib.request.urlretrieve(f"{BASE}/{relatif}", temporaire)
+    if empreinte(temporaire) != attendue:
+        temporaire.unlink()
+        raise RuntimeError(f"{fichier.name} est incomplet ou modifié, relance le script.")
+    temporaire.replace(fichier)
+    return str(fichier)
