@@ -2,6 +2,7 @@
 
 ## Non publié
 
+- Détection des bâillements, avec ou sans la main devant la bouche (#22)
 - Alerte quand on s'endort et que la tête tombe, même si le visage sort du champ (#19)
 - Baisser la tête en étant réveillé ne déclenche plus rien, et une tête un peu penchée est acceptée (#21)
 - La touche D affiche les mesures à l'écran (#21)
