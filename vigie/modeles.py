@@ -28,6 +28,12 @@ def empreinte(fichier: Path) -> str:
     return hashlib.sha256(fichier.read_bytes()).hexdigest()
 
 
+def afficher_avancement(blocs: int, taille_bloc: int, total: int) -> None:
+    if total > 0:
+        part = min(blocs * taille_bloc / total, 1)
+        print(f"\r  {part:.0%} de {total / 1e6:.1f} Mo".replace("%", " %"), end="", flush=True)
+
+
 def chemin(nom: str) -> str:
     """Renvoie le chemin du modèle, en le téléchargeant au premier appel."""
     relatif, attendue = MODELES[nom]
@@ -38,7 +44,12 @@ def chemin(nom: str) -> str:
     DOSSIER.mkdir(exist_ok=True)
     print(f"Téléchargement de {fichier.name}...")
     temporaire = fichier.with_suffix(".part")
-    urllib.request.urlretrieve(f"{BASE}/{relatif}", temporaire)
+    try:
+        urllib.request.urlretrieve(f"{BASE}/{relatif}", temporaire, afficher_avancement)
+    except KeyboardInterrupt:
+        temporaire.unlink(missing_ok=True)
+        raise SystemExit("\nTéléchargement arrêté. Relance le script pour recommencer.") from None
+    print()
     if empreinte(temporaire) != attendue:
         temporaire.unlink()
         raise RuntimeError(f"{fichier.name} est incomplet ou modifié, relance le script.")
