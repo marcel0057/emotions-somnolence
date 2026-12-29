@@ -28,3 +28,27 @@ class ClassifieurEmotions:
         image = (image - 0.5) / 0.5
         self.reseau.setInput(cv2.dnn.blobFromImage(image), "data")
         return softmax(self.reseau.forward("label").ravel())
+
+
+class Lissage:
+    """Moyenne glissante des probabilités, pour éviter que l'étiquette clignote.
+
+    Le poids dépend du temps écoulé : le résultat est le même à 10 ou 30 images/s.
+    """
+
+    def __init__(self, duree: float = 0.5, seuil: float = 0.45):
+        self.duree = duree
+        self.seuil = seuil
+        self.valeurs: np.ndarray | None = None
+        self.instant = 0.0
+
+    def ajouter(self, probabilites: np.ndarray, instant: float) -> tuple[str, float]:
+        if self.valeurs is None:
+            self.valeurs = probabilites
+        else:
+            poids = 1 - np.exp(-(instant - self.instant) / self.duree)
+            self.valeurs = (1 - poids) * self.valeurs + poids * probabilites
+        self.instant = instant
+        i = int(self.valeurs.argmax())
+        confiance = float(self.valeurs[i])
+        return (EMOTIONS[i] if confiance >= self.seuil else "incertain"), confiance
