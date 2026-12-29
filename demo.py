@@ -1,4 +1,4 @@
-"""Démo webcam. Q ou Échap pour quitter, C pour refaire le calibrage."""
+"""Démo webcam. Q ou Échap : quitter. C : refaire le calibrage. D : afficher les mesures."""
 
 import argparse
 import time
@@ -19,9 +19,11 @@ def main():
     options.add_argument("--sans-fenetre", action="store_true", help="ne rien afficher")
     options.add_argument("--sans-identite", action="store_true",
                          help="ne pas chercher à reconnaître la personne")
+    options.add_argument("--details", action="store_true", help="afficher les mesures")
     args = options.parse_args()
 
     analyse = Analyse(avec_identite=not args.sans_identite)
+    analyse.details = args.details
     alerte = Alerte()
     video, total, phases = None, 0, set()
     debut = time.perf_counter()
@@ -45,6 +47,8 @@ def main():
                 break
             if touche == ord("c"):
                 analyse.somnolence.recommencer()
+            if touche == ord("d"):
+                analyse.details = not analyse.details
     if video:
         video.release()
     if not args.sans_fenetre:

@@ -49,9 +49,9 @@ def test_cligner_pendant_le_calibrage():
 
 
 def test_mesure_qui_tremble_autour_du_seuil():
-    # Yeux fermés mesurés tantôt à 0,20, tantôt à 0,22 pour un seuil de 0,21.
+    # Yeux fermés mesurés tantôt à 0,155, tantôt à 0,175 pour un seuil de 0,165.
     detecteur = DetecteurSomnolence()
-    etats, _ = jouer(detecteur, [(4, 0.3)] + [(0.1, 0.20), (0.1, 0.22)] * 10)
+    etats, _ = jouer(detecteur, [(4, 0.3)] + [(0.1, 0.155), (0.1, 0.175)] * 10)
     assert etats[-1].phase == "endormi"
 
 
@@ -67,11 +67,11 @@ def test_visage_perdu_ne_compte_pas_comme_ferme():
 
 
 def incliner(detecteur, scenario, cadence=25, instant=0.0):
-    """scenario = [(durée, angle)] ; un angle None veut dire que le visage a disparu."""
+    """scenario = [(durée, angle, ouverture)] ; ouverture None : le visage a disparu."""
     etats = []
-    for duree, angle in scenario:
+    for duree, angle, ouverture in scenario:
         for _ in range(round(duree * cadence)):
-            etats.append(detecteur.ajouter(None if angle is None else 0.3, instant, angle))
+            etats.append(detecteur.ajouter(ouverture, instant, angle))
             instant += 1 / cadence
     return etats, instant
 
@@ -83,36 +83,55 @@ def test_inclinaison_de_la_tete():
     assert inclinaison_tete(front, menton) == pytest.approx(45)
 
 
-@pytest.mark.parametrize("cadence", [10, 25, 60])
-def test_tete_baissee_deux_secondes(cadence):
-    detecteur = DetecteurSomnolence()
-    etats, instant = incliner(detecteur, [(4, 5), (2, 35)], cadence)
-    assert etats[-1].phase == "endormi"
-    etats, _ = incliner(detecteur, [(0.5, 5)], cadence, instant)
+def test_baisser_la_tete_eveille_ne_declenche_rien():
+    etats, _ = incliner(DetecteurSomnolence(), [(4, 5, 0.3), (20, 35, 0.25)])
     assert etats[-1].phase == "éveillé"
 
 
-def test_un_hochement_de_tete_ne_declenche_rien():
-    etats, _ = incliner(DetecteurSomnolence(), [(4, 5)] + [(0.6, 35), (1, 5)] * 5)
+def test_regarder_son_clavier_ne_declenche_rien():
+    # Quand le regard descend, les paupières se ferment à moitié.
+    etats, _ = incliner(DetecteurSomnolence(), [(4, 5, 0.3), (10, 30, 0.14)])
     assert "endormi" not in {e.phase for e in etats}
 
 
-def test_camera_placee_plus_bas_ou_plus_haut():
-    # Seul l'écart avec la position de départ compte.
-    etats, _ = incliner(DetecteurSomnolence(), [(10, 25)])
+def test_tete_penchee_en_permanence():
+    etats, _ = incliner(DetecteurSomnolence(), [(4, 5, 0.3), (30, 17, 0.28)])
+    assert {e.phase for e in etats} == {"calibrage", "éveillé"}
+
+
+@pytest.mark.parametrize("cadence", [10, 25, 60])
+def test_s_endormir_la_tete_baissee(cadence):
+    detecteur = DetecteurSomnolence()
+    etats, instant = incliner(detecteur, [(4, 5, 0.3), (3, 35, 0.05)], cadence)
+    assert etats[-1].phase == "endormi"
+    etats, _ = incliner(detecteur, [(0.5, 5, 0.3)], cadence, instant)
     assert etats[-1].phase == "éveillé"
 
 
 def test_le_visage_disparait_quand_la_tete_tombe():
-    etats, _ = incliner(DetecteurSomnolence(), [(4, 5), (0.2, 20), (0.2, 40), (3, None)])
+    # À 40 degrés l'œil déformé paraît rouvert, puis le visage n'est plus détecté.
+    chute = [(4, 5, 0.3), (0.5, 8, 0.05), (0.2, 20, 0.05), (0.2, 45, 0.2)]
+    etats, _ = incliner(DetecteurSomnolence(), chute + [(3, None, None)])
     assert etats[-1].phase == "endormi"
 
 
-def test_partir_la_tete_droite_ne_declenche_rien():
-    etats, _ = incliner(DetecteurSomnolence(), [(4, 5), (5, None)])
+def test_cligner_en_baissant_la_tete():
+    etats, _ = incliner(DetecteurSomnolence(), [(4, 5, 0.3), (0.2, 20, 0.05), (10, 45, 0.2)])
+    assert "endormi" not in {e.phase for e in etats}
+
+
+def test_se_pencher_hors_du_champ_eveille():
+    etats, _ = incliner(DetecteurSomnolence(), [(4, 5, 0.3), (0.4, 40, 0.28), (5, None, None)])
     assert "endormi" not in {e.phase for e in etats}
 
 
 def test_l_alerte_s_arrete_si_la_personne_ne_revient_pas():
-    etats, _ = incliner(DetecteurSomnolence(), [(4, 5), (0.4, 40), (25, None)])
+    etats, _ = incliner(DetecteurSomnolence(), [(4, 5, 0.3), (0.6, 30, 0.05), (25, None, None)])
     assert etats[-1].phase == "éveillé"
+
+
+def test_la_reference_se_corrige_apres_un_mauvais_calibrage():
+    # Yeux à moitié ouverts pendant le calibrage, puis normaux.
+    detecteur = DetecteurSomnolence()
+    jouer(detecteur, [(4, 0.15), (30, 0.3)])
+    assert detecteur.reference == pytest.approx(0.3)
