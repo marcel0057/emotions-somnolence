@@ -1,4 +1,4 @@
-"""Détection d'endormissement : yeux fermés ou tête qui tombe."""
+"""Détection d'endormissement : yeux fermés, tête droite ou baissée."""
 
 from collections import deque
 from dataclasses import dataclass
@@ -54,102 +54,81 @@ class Etat:
     phase: str  # "calibrage", "éveillé", "fatigué" ou "endormi"
     fermeture: float  # durée de la fermeture en cours, en secondes
     perclos: float  # part du temps yeux fermés sur la fenêtre
-    tete_baissee: float = 0.0  # depuis combien de secondes la tête est baissée
-
-
-class SuiviTete:
-    """Chronomètre le temps passé la tête baissée.
-
-    L'angle est comparé à celui du calibrage, car la caméra n'est pas toujours
-    en face. Au-delà de 45 degrés environ, le visage n'est plus détecté : s'il
-    disparaît alors que la tête descendait, on considère qu'elle est restée en bas.
-    """
-
-    def __init__(self, seuil=20.0, seuil_retour=12.0, absence_max=20.0):
-        self.seuil = seuil
-        self.seuil_retour = seuil_retour
-        self.absence_max = absence_max
-        self.reference: float | None = None  # angle de la tête droite
-        self.ecart = 0.0
-        self.vu = 0.0
-        self.baissee_depuis: float | None = None
-
-    def ajouter(self, inclinaison: float | None, instant: float) -> float:
-        if self.reference is None:
-            return 0.0
-        if inclinaison is None:
-            baissee = self.ecart > self.seuil_retour and instant - self.vu <= self.absence_max
-        else:
-            self.ecart, self.vu = inclinaison - self.reference, instant
-            deja = self.baissee_depuis is not None
-            baissee = self.ecart > (self.seuil_retour if deja else self.seuil)
-        if not baissee:
-            self.baissee_depuis = None
-        elif self.baissee_depuis is None:
-            self.baissee_depuis = instant
-        return 0.0 if self.baissee_depuis is None else instant - self.baissee_depuis
+    yeux: float | None = None  # ouverture par rapport à la normale (1 = grands ouverts)
+    inclinaison: float = 0.0  # degrés de plus que pendant le calibrage
 
 
 class DetecteurSomnolence:
     """Transforme une suite de mesures en état de vigilance.
 
-    Le seuil est propre à chaque personne : on mesure ses yeux ouverts pendant
-    quelques secondes, puis on considère l'œil fermé sous 70 % de cette valeur.
-    Il ne redevient ouvert qu'au-dessus de 80 % : sans cet écart, une mesure qui
-    tremble autour du seuil remettrait sans cesse le chronomètre à zéro.
-    La tête baissée aussi longtemps que les yeux fermés déclenche la même alerte.
-    Tout est compté en secondes et non en images.
+    L'œil est considéré comme fermé sous 55 % de son ouverture normale, et rouvert
+    au-dessus de 65 % : sans cet écart, une mesure qui tremble autour du seuil
+    remettrait sans cesse le chronomètre à zéro. L'ouverture normale est propre à
+    chaque personne. Elle est estimée au départ, puis corrigée en continu.
+
+    Baisser la tête ne suffit pas à déclencher l'alerte. Quand on regarde vers le
+    bas, les paupières descendent un peu : le seuil devient alors plus strict et
+    l'attente plus longue. Au-delà de 35 degrés, la perspective déforme trop les
+    yeux, puis le visage disparaît : on garde le dernier état sûr.
     """
 
-    def __init__(self, calibrage=3.0, ratio=0.70, ratio_reouverture=0.80, alerte=1.5,
-                 fenetre=60.0, perclos_max=0.20, recul_min=20.0):
+    def __init__(self, calibrage=3.0, ratio=0.55, ratio_tete_baissee=0.35, marge=0.10,
+                 alerte=1.5, alerte_tete_baissee=2.5, fenetre=60.0, perclos_max=0.20,
+                 recul_min=20.0, memoire=120.0, inclinaison_max=35.0, absence_max=20.0):
         self.calibrage = calibrage
         self.ratio = ratio
-        self.ratio_reouverture = ratio_reouverture
+        self.ratio_tete_baissee = ratio_tete_baissee
+        self.marge = marge
         self.alerte = alerte
+        self.alerte_tete_baissee = alerte_tete_baissee
         self.fenetre = fenetre
         self.perclos_max = perclos_max
         self.recul_min = recul_min
+        self.memoire = memoire
+        self.inclinaison_max = inclinaison_max
+        self.absence_max = absence_max
         self.recommencer()
 
     def recommencer(self):
         self.reference: float | None = None  # ouverture normale de cette personne
+        self.reference_tete = 0.0  # angle de la tête pendant le calibrage
+        self.inclinaison = 0.0
         self.ferme = False
         self.debut: float | None = None
-        self.mesures: list[float] = []
+        self.ouvertes: deque = deque()  # (instant, ouverture) yeux ouverts
+        self.angles: list[float] = []
         self.historique: deque = deque()  # (instant, durée, fermé)
         self.precedent: float | None = None
         self.ferme_depuis: float | None = None
-        self.tete = SuiviTete()
-        self.angles: list[float] = []
+        self.mesure_sure = 0.0  # dernier instant où les yeux étaient bien visibles
 
     def ajouter(self, ouverture: float | None, instant: float,
                 inclinaison: float | None = None) -> Etat:
-        tete_baissee = self.tete.ajouter(inclinaison, instant)
-        if ouverture is None:  # visage perdu : on ne conclut rien
-            self.precedent = None
-            self.ferme_depuis = None
-            self.ferme = False
-            if self.reference is None:
-                return Etat("calibrage", 0.0, 0.0)
-            phase = "endormi" if tete_baissee >= self.alerte else "éveillé"
-            return Etat(phase, 0.0, self.perclos(), tete_baissee)
+        if ouverture is None:
+            return self._visage_perdu(instant)
 
         if self.reference is None:
             if self.debut is None:
                 self.debut = instant
-            self.mesures.append(ouverture)
+            self.ouvertes.append((instant, ouverture))
             if inclinaison is not None:
                 self.angles.append(inclinaison)
             if instant - self.debut < self.calibrage:
                 return Etat("calibrage", 0.0, 0.0)
-            # Le 75e centile ignore les clignements survenus pendant le calibrage.
-            self.reference = float(np.percentile(self.mesures, 75))
             if self.angles:
-                self.tete.reference = float(np.median(self.angles))
+                self.reference_tete = float(np.median(self.angles))
+            self._ajuster_reference()
 
-        ratio = self.ratio_reouverture if self.ferme else self.ratio
-        self.ferme = ouverture < ratio * self.reference
+        if inclinaison is not None:
+            self.inclinaison = inclinaison - self.reference_tete
+        yeux = ouverture / self.reference
+        if self.inclinaison > self.inclinaison_max:
+            self.ferme = self._tombe_endormi(instant)
+        else:
+            self.ferme = yeux < self._seuil() + (self.marge if self.ferme else 0)
+            self.mesure_sure = instant
+        self._retenir(ouverture, instant)
+
         if self.precedent is not None:
             self.historique.append((instant, instant - self.precedent, self.ferme))
         self.precedent = instant
@@ -164,13 +143,55 @@ class DetecteurSomnolence:
 
         perclos = self.perclos()
         recul = sum(duree for _, duree, _ in self.historique)
-        if max(fermeture, tete_baissee) >= self.alerte:
+        if fermeture >= self._attente():
             phase = "endormi"
         elif recul >= self.recul_min and perclos >= self.perclos_max:
             phase = "fatigué"
         else:
             phase = "éveillé"
-        return Etat(phase, fermeture, perclos, tete_baissee)
+        return Etat(phase, fermeture, perclos, yeux, self.inclinaison)
+
+    def _seuil(self) -> float:
+        """Passe de 55 % à 35 % quand la tête descend de 10 à 20 degrés."""
+        return float(np.interp(self.inclinaison, [10, 20], [self.ratio, self.ratio_tete_baissee]))
+
+    def _attente(self) -> float:
+        return self.alerte if self.inclinaison < 10 else self.alerte_tete_baissee
+
+    def _retenir(self, ouverture: float, instant: float) -> None:
+        """Garde les mesures yeux ouverts et tête droite, et réajuste la référence."""
+        if self.ferme or abs(self.inclinaison) > 10 or instant - self.ouvertes[-1][0] < 0.2:
+            return
+        self.ouvertes.append((instant, ouverture))
+        while instant - self.ouvertes[0][0] > self.memoire:
+            self.ouvertes.popleft()
+        self._ajuster_reference()
+
+    def _ajuster_reference(self) -> None:
+        # Le 75e centile ignore les clignements.
+        self.reference = float(np.percentile([o for _, o in self.ouvertes], 75))
+
+    def _tombe_endormi(self, instant: float) -> bool:
+        """Vrai si les yeux étaient déjà fermés quand la tête est descendue.
+
+        Un clignement ne compte pas : on cligne souvent en baissant les yeux.
+        """
+        return (self.inclinaison > 10 and self.ferme_depuis is not None
+                and self.mesure_sure - self.ferme_depuis >= 0.4
+                and instant - self.mesure_sure <= self.absence_max)
+
+    def _visage_perdu(self, instant: float) -> Etat:
+        """Sans visage on ne conclut rien, sauf si la tête tombait, yeux déjà fermés."""
+        self.precedent = None
+        if self.reference is None:
+            return Etat("calibrage", 0.0, 0.0)
+        if not self._tombe_endormi(instant):
+            self.ferme = False
+            self.ferme_depuis = None
+            return Etat("éveillé", 0.0, self.perclos())
+        fermeture = instant - self.ferme_depuis
+        phase = "endormi" if fermeture >= self._attente() else "éveillé"
+        return Etat(phase, fermeture, self.perclos(), None, self.inclinaison)
 
     def perclos(self) -> float:
         total = sum(duree for _, duree, _ in self.historique)
