@@ -12,6 +12,11 @@ MODELES = {
         "face_detection_yunet/face_detection_yunet_2023mar.onnx",
         "8f2383e4dd3cfbb4553ea8718107fc0423210dc964f9f4280604804ed2552fa4",
     ),
+    "emotion": (
+        "facial_expression_recognition/"
+        "facial_expression_recognition_mobilefacenet_2022july.onnx",
+        "4f61307602fc089ce20488a31d4e4614e3c9753a7d6c41578c854858b183e1a9",
+    ),
 }
 
 
