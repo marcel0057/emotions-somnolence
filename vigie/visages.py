@@ -1,4 +1,6 @@
-"""Détection et alignement des visages."""
+"""Détection, alignement et suivi des visages."""
+
+from dataclasses import dataclass, field
 
 import cv2
 import numpy as np
@@ -36,3 +38,55 @@ def aligner(image: np.ndarray, visage: np.ndarray) -> np.ndarray:
                          np.column_stack([y, x, zero, un])])
     a, b, tx, ty = np.linalg.lstsq(systeme, GABARIT.T.ravel(), rcond=None)[0]
     return cv2.warpAffine(image, np.array([[a, -b, tx], [b, a, ty]]), (112, 112))
+
+
+@dataclass
+class Piste:
+    """Un visage suivi d'une image à l'autre."""
+
+    numero: int
+    visage: np.ndarray
+    absences: int = 0
+    memoire: dict = field(default_factory=dict)
+
+    @property
+    def centre(self) -> np.ndarray:
+        return self.visage[:2] + self.visage[2:4] / 2
+
+
+class Suivi:
+    """Associe chaque visage détecté à la piste la plus proche."""
+
+    def __init__(self, absences_max: int = 15):
+        self.pistes: list[Piste] = []
+        self.absences_max = absences_max
+        self._suivant = 1
+
+    def mettre_a_jour(self, visages: np.ndarray) -> list[Piste]:
+        paires = []
+        for i, piste in enumerate(self.pistes):
+            for j, visage in enumerate(visages):
+                centre = visage[:2] + visage[2:4] / 2
+                distance = np.linalg.norm(piste.centre - centre)
+                if distance < max(piste.visage[2], visage[2]):
+                    paires.append((distance, i, j))
+
+        pistes_prises, visages_pris = set(), set()
+        for _, i, j in sorted(paires):
+            if i in pistes_prises or j in visages_pris:
+                continue
+            self.pistes[i].visage = visages[j]
+            self.pistes[i].absences = 0
+            pistes_prises.add(i)
+            visages_pris.add(j)
+
+        for i, piste in enumerate(self.pistes):
+            if i not in pistes_prises:
+                piste.absences += 1
+        self.pistes = [p for p in self.pistes if p.absences <= self.absences_max]
+
+        for j, visage in enumerate(visages):
+            if j not in visages_pris:
+                self.pistes.append(Piste(self._suivant, visage))
+                self._suivant += 1
+        return [p for p in self.pistes if p.absences == 0]
