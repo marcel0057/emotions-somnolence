@@ -90,7 +90,7 @@ def test_baisser_la_tete_eveille_ne_declenche_rien():
 
 def test_regarder_son_clavier_ne_declenche_rien():
     # Quand le regard descend, les paupières se ferment à moitié.
-    etats, _ = incliner(DetecteurSomnolence(), [(4, 5, 0.3), (10, 30, 0.14)])
+    etats, _ = incliner(DetecteurSomnolence(), [(4, 5, 0.3), (10, 30, 0.19)])
     assert "endormi" not in {e.phase for e in etats}
 
 
@@ -106,6 +106,17 @@ def test_s_endormir_la_tete_baissee(cadence):
     assert etats[-1].phase == "endormi"
     etats, _ = incliner(detecteur, [(0.5, 5, 0.3)], cadence, instant)
     assert etats[-1].phase == "éveillé"
+
+
+def test_s_endormir_la_tete_un_peu_penchee():
+    # Des yeux fermés mal mesurés (45 % de l'ouverture normale), tête à 15 degrés.
+    etats, _ = incliner(DetecteurSomnolence(), [(4, 5, 0.3), (2, 20, 0.135)])
+    assert etats[-1].phase == "endormi"
+
+
+def test_fermer_les_yeux_apres_avoir_baisse_la_tete():
+    etats, _ = incliner(DetecteurSomnolence(), [(4, 5, 0.3), (2, 45, 0.25), (3, 45, 0.11)])
+    assert etats[-1].phase == "endormi"
 
 
 def test_le_visage_disparait_quand_la_tete_tombe():
