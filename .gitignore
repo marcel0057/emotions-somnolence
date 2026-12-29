@@ -3,5 +3,6 @@ __pycache__/
 .pytest_cache/
 modeles/*.onnx
 visages/
+reglages/
 resultats/
 *.mp4

@@ -85,19 +85,22 @@ class DetecteurSomnolence:
     remettrait sans cesse le chronomètre à zéro. L'ouverture normale est propre à
     chaque personne. Elle est estimée au départ, puis corrigée en continu.
 
-    Baisser la tête ne suffit pas à déclencher l'alerte. Quand on regarde vers le
-    bas, les paupières descendent un peu : le seuil devient alors plus strict et
-    l'attente plus longue. Au-delà de 35 degrés, la perspective déforme trop les
-    yeux, puis le visage disparaît : on garde le dernier état sûr.
+    Baisser la tête ne suffit pas à déclencher l'alerte. Au-delà de 20 degrés, les
+    paupières descendent parce qu'on regarde vers le bas : si les yeux ne sont pas
+    nettement fermés, on attend un peu plus longtemps. Quand la tête tombe encore,
+    la perspective déforme les yeux puis le visage disparaît : on garde le dernier
+    état sûr.
     """
 
-    def __init__(self, calibrage=3.0, ratio=0.55, ratio_tete_baissee=0.35, marge=0.10,
-                 alerte=1.5, alerte_tete_baissee=2.5, fenetre=60.0, perclos_max=0.20,
-                 recul_min=20.0, memoire=120.0, inclinaison_max=35.0, absence_max=20.0):
+    def __init__(self, calibrage=3.0, ratio=0.55, ratio_tete_baissee=0.45, marge=0.10,
+                 nettement=0.30, alerte=1.5, alerte_tete_baissee=2.5, fenetre=60.0,
+                 perclos_max=0.20, recul_min=20.0, memoire=120.0, inclinaison_max=35.0,
+                 absence_max=20.0):
         self.calibrage = calibrage
         self.ratio = ratio
         self.ratio_tete_baissee = ratio_tete_baissee
         self.marge = marge
+        self.nettement = nettement
         self.alerte = alerte
         self.alerte_tete_baissee = alerte_tete_baissee
         self.fenetre = fenetre
@@ -119,6 +122,7 @@ class DetecteurSomnolence:
         self.historique: deque = deque()  # (instant, durée, fermé)
         self.precedent: float | None = None
         self.ferme_depuis: float | None = None
+        self.endormi = False
         self.mesure_sure = 0.0  # dernier instant où les yeux étaient bien visibles
 
     def ajouter(self, ouverture: float | None, instant: float,
@@ -142,11 +146,12 @@ class DetecteurSomnolence:
         if inclinaison is not None:
             self.inclinaison = inclinaison - self.reference_tete
         yeux = ouverture / self.reference
+        ferme = yeux < self._seuil() + (self.marge if self.ferme else 0)
         if self.inclinaison > self.inclinaison_max:
-            self.ferme = self._tombe_endormi(instant)
+            ferme = ferme or self._tombe_endormi(instant)
         else:
-            self.ferme = yeux < self._seuil() + (self.marge if self.ferme else 0)
             self.mesure_sure = instant
+        self.ferme = ferme
         self._retenir(ouverture, instant)
 
         if self.precedent is not None:
@@ -163,7 +168,7 @@ class DetecteurSomnolence:
 
         perclos = self.perclos()
         recul = sum(duree for _, duree, _ in self.historique)
-        if fermeture >= self._attente():
+        if self._dort(fermeture, yeux):
             phase = "endormi"
         elif recul >= self.recul_min and perclos >= self.perclos_max:
             phase = "fatigué"
@@ -172,15 +177,19 @@ class DetecteurSomnolence:
         return Etat(phase, fermeture, perclos, yeux, self.inclinaison)
 
     def _seuil(self) -> float:
-        """Passe de 55 % à 35 % quand la tête descend de 10 à 20 degrés."""
-        return float(np.interp(self.inclinaison, [10, 20], [self.ratio, self.ratio_tete_baissee]))
+        """Baisse progressivement quand la tête descend de 20 à 35 degrés."""
+        return float(np.interp(self.inclinaison, [20, 35], [self.ratio, self.ratio_tete_baissee]))
 
-    def _attente(self) -> float:
-        return self.alerte if self.inclinaison < 10 else self.alerte_tete_baissee
+    def _dort(self, fermeture: float, yeux: float | None) -> bool:
+        """Une fois lancée, l'alerte tient jusqu'à la réouverture des yeux."""
+        doute = self.inclinaison > 20 and (yeux is None or yeux > self.nettement)
+        attente = self.alerte_tete_baissee if doute else self.alerte
+        self.endormi = fermeture > 0 and (self.endormi or fermeture >= attente)
+        return self.endormi
 
     def _retenir(self, ouverture: float, instant: float) -> None:
         """Garde les mesures yeux ouverts et tête droite, et réajuste la référence."""
-        if self.ferme or abs(self.inclinaison) > 10 or instant - self.ouvertes[-1][0] < 0.2:
+        if self.ferme or abs(self.inclinaison) > 15 or instant - self.ouvertes[-1][0] < 0.2:
             return
         self.ouvertes.append((instant, ouverture))
         while instant - self.ouvertes[0][0] > self.memoire:
@@ -206,11 +215,11 @@ class DetecteurSomnolence:
         if self.reference is None:
             return Etat("calibrage", 0.0, 0.0)
         if not self._tombe_endormi(instant):
-            self.ferme = False
+            self.ferme = self.endormi = False
             self.ferme_depuis = None
             return Etat("éveillé", 0.0, self.perclos())
         fermeture = instant - self.ferme_depuis
-        phase = "endormi" if fermeture >= self._attente() else "éveillé"
+        phase = "endormi" if self._dort(fermeture, None) else "éveillé"
         return Etat(phase, fermeture, self.perclos(), None, self.inclinaison)
 
     def perclos(self) -> float:

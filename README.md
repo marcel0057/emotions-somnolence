@@ -25,6 +25,7 @@ Regarde la caméra la tête droite et les yeux ouverts pendant les trois premiè
 |---|---|
 | `python demo.py` | démo avec la webcam |
 | `python demo.py --source video.mp4 --sortie resultat.mp4` | même chose sur une vidéo |
+| `python regler.py` | adapter les seuils à son visage, guidé par une voix (une minute) |
 | `python enregistrer_visage.py Marcel` | apprendre à reconnaître quelqu'un |
 | `python evaluer.py chemin/images` | scores et matrice de confusion sur des images classées |
 | `python -m pytest` | lancer les tests (`pip install pytest` avant) |
@@ -39,7 +40,7 @@ Regarde la caméra la tête droite et les yeux ouverts pendant les trois premiè
 
 Pour la somnolence, le seuil dépend de chaque personne. Le programme mesure l'ouverture normale des yeux au départ, la corrige ensuite en continu, et les considère fermés sous 55 % de cette valeur et rouverts au-dessus de 65 %. Il suit aussi la part du temps passée les yeux fermés sur une minute (PERCLOS), un signe de fatigue. Les durées sont comptées en secondes, donc le résultat ne dépend pas de la vitesse du PC.
 
-Baisser la tête ne suffit pas : on le fait tout le temps en étant réveillé. Comme les paupières descendent quand on regarde vers le bas, le seuil passe de 55 à 35 % et il faut deux secondes et demie de fermeture. Si le visage disparaît alors que la tête tombait les yeux déjà fermés, l'alerte continue jusqu'à son retour, 20 secondes au maximum.
+Baisser la tête ne suffit pas : on le fait tout le temps en étant réveillé. Au-delà de 20°, les paupières descendent parce qu'on regarde vers le bas : le seuil passe peu à peu de 55 à 45 %, et si les yeux ne sont pas nettement fermés, il faut attendre deux secondes et demie. Si le visage disparaît alors que la tête tombait les yeux déjà fermés, l'alerte continue jusqu'à son retour, 20 secondes au maximum.
 
 ### Bâillements
 
@@ -49,9 +50,13 @@ Quand la main couvre la bouche, MediaPipe place les lèvres comme si elles étai
 
 Au troisième bâillement en cinq minutes, l'état passe à « fatigué » et l'alerte de somnolence est lancée.
 
+### Réglage personnel
+
+Des lunettes, l'éclairage ou la position de la caméra changent les mesures. `python regler.py` demande de garder les yeux ouverts puis fermés, tête droite puis baissée, et place chaque seuil à mi-chemin. Le résultat va dans `reglages/`, un dossier exclu de Git qui ne contient que des nombres. Le supprimer remet les valeurs par défaut.
+
 ### Résultats
 
-Sur 16 enregistrements annotés de conducteurs (49 minutes, mesures tirées du jeu de données DMD), cette règle retrouve 63 des 65 fermetures de plus d'une seconde et demie, avec 2 fausses alertes. La première version en retrouvait 50, avec 47 fausses alertes. Pour les bâillements bouche visible, il en trouve 36 sur 38, avec 1 erreur. Avec la main, je n'ai que les mesures du visage et pas les images, donc la main a été simulée : 33 sur 36 si elle est vue 60 % du temps.
+Sur 16 enregistrements annotés de conducteurs (49 minutes, mesures tirées du jeu de données DMD), le programme retrouve 63 des 65 fermetures de plus d'une seconde et demie, avec 1 fausse alerte. La première version en retrouvait 50, avec 47 fausses alertes. Une version intermédiaire était trop stricte dès que la tête penchait et n'en retrouvait plus que 47 : j'avais mesuré la règle des yeux sans celle de la tête. Pour les bâillements bouche visible, il en trouve 36 sur 38, avec 1 erreur. Avec la main, je n'ai que les mesures du visage et pas les images, donc la main a été simulée : 33 sur 36 si elle est vue 60 % du temps.
 
 Les réglages ont été choisis sur ces mêmes enregistrements, donc le résultat sera sans doute un peu moins bon ailleurs.
 
@@ -62,6 +67,7 @@ vigie/
   somnolence.py   yeux fermés, tête baissée, calibrage
   baillement.py   bouche ouverte, main devant la bouche
   alerte.py       messages vocaux
+  reglages.py     seuils personnels
   identite.py     reconnaissance des personnes enregistrées
   analyse.py      assemblage et dessin
 ```

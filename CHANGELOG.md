@@ -2,6 +2,8 @@
 
 ## Non publié
 
+- La somnolence est de nouveau bien détectée quand la tête penche (#27)
+- `regler.py` adapte les seuils à son visage (#27)
 - Nouveau modèle d'expressions : la colère est reconnue 78 fois sur 100 sur KDEF, contre 24 avant (#23)
 - Détection des bâillements, avec ou sans la main devant la bouche (#22)
 - Alerte quand on s'endort et que la tête tombe, même si le visage sort du champ (#19)

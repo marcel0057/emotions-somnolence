@@ -7,7 +7,8 @@ from .baillement import DetecteurBaillement, MainDevantBouche
 from .ecran import BLANC, ORANGE, ROUGE, VERT, ecrire
 from .emotions import ClassifieurEmotions, Lissage
 from .identite import Annuaire
-from .somnolence import DetecteurSomnolence, Etat, MesureVisage
+from .reglages import lire
+from .somnolence import DetecteurSomnolence, Etat, Mesure, MesureVisage
 from .visages import DetecteurVisages, Suivi
 
 COULEURS = {"calibrage": BLANC, "éveillé": VERT, "fatigué": ORANGE, "endormi": ROUGE}
@@ -26,7 +27,7 @@ class Analyse:
         self.suivi = Suivi()
         self.emotions = ClassifieurEmotions()
         self.mesure = MesureVisage()
-        self.somnolence = DetecteurSomnolence()
+        self.somnolence = DetecteurSomnolence(**lire())  # seuils personnels s'ils existent
         self.mains = MainDevantBouche()
         self.baillement = DetecteurBaillement()
         self.annuaire = Annuaire() if avec_identite else None
@@ -35,6 +36,7 @@ class Analyse:
         self.vu = 0.0  # dernier instant où le visage principal a été détecté
         self.details = False  # afficher les mesures à l'écran
         self.mesures = ""
+        self.derniere_mesure = Mesure()
 
     def recommencer(self) -> None:
         """Nouveau calibrage."""
@@ -99,7 +101,7 @@ class Analyse:
         marge = 0.35 * max(largeur, hauteur)
         haut, gauche = int(max(y - marge, 0)), int(max(x - marge, 0))
         decoupe = image[haut:int(y + hauteur + marge), gauche:int(x + largeur + marge)]
-        mesure = self.mesure.mesurer(np.ascontiguousarray(decoupe))
+        mesure = self.derniere_mesure = self.mesure.mesurer(np.ascontiguousarray(decoupe))
         main = self.mains.detecter(image, self.derniere_boite, instant)
 
         baille, yeux = False, None
@@ -114,6 +116,7 @@ class Analyse:
             etat.phase = "fatigué"
         self.mesures = "   ".join([
             "yeux " + ("?" if yeux is None else f"{yeux:.0%}"), f"tête {etat.inclinaison:+.0f}°",
+            f"fermés {etat.fermeture:.1f} s",
             "bouche " + ("?" if mesure.bouche is None else f"{mesure.bouche:.2f}"),
             "main sur la bouche" if main else ""])
         return etat
