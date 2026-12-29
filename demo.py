@@ -1,24 +1,15 @@
 """Démo webcam. Q ou Échap pour quitter, C pour refaire le calibrage."""
 
 import argparse
-import sys
-import threading
 import time
 
 import cv2
 
+from vigie.alerte import Alerte
 from vigie.analyse import Analyse
 from vigie.ecran import images
 
 TITRE = "Emotions et somnolence"
-
-
-def biper():
-    if sys.platform == "win32":
-        import winsound
-        winsound.Beep(1000, 400)
-    else:
-        print("\a", end="", flush=True)
 
 
 def main():
@@ -31,16 +22,16 @@ def main():
     args = options.parse_args()
 
     analyse = Analyse(avec_identite=not args.sans_identite)
-    video, prochain_bip, total, phases = None, 0.0, 0, set()
+    alerte = Alerte()
+    video, total, phases = None, 0, set()
     debut = time.perf_counter()
     for image, instant in images(args.source):
         rendu, etat, _ = analyse.traiter(image, instant)
         total += 1
         if etat:
             phases.add(etat.phase)
-            if etat.phase == "endormi" and instant >= prochain_bip:
-                threading.Thread(target=biper, daemon=True).start()
-                prochain_bip = instant + 1
+            if etat.phase == "endormi":
+                alerte.sonner(instant)
         if args.sortie:
             if video is None:
                 hauteur, largeur = rendu.shape[:2]
