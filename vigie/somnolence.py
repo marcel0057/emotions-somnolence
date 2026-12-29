@@ -11,6 +11,7 @@ import numpy as np
 OEIL_DROIT = [33, 160, 158, 133, 153, 144]
 OEIL_GAUCHE = [362, 385, 387, 263, 373, 380]
 FRONT, MENTON = 10, 152
+LEVRES = [13, 14, 78, 308]  # intérieur des lèvres : haut, bas, coins
 
 
 def ouverture_oeil(points: np.ndarray) -> float:
@@ -29,24 +30,40 @@ def inclinaison_tete(front: np.ndarray, menton: np.ndarray) -> float:
     return float(np.degrees(np.arctan2(dz, dy)))
 
 
+def ouverture_bouche(points: np.ndarray) -> float:
+    """Rapport hauteur / largeur de la bouche : 0 fermée, près de 1 en bâillant."""
+    haut, bas, gauche, droite = points
+    return float(np.linalg.norm(haut - bas) / np.linalg.norm(gauche - droite))
+
+
+@dataclass
+class Mesure:
+    """Ce qu'on lit sur un visage. Tout vaut None si aucun visage n'est trouvé."""
+
+    yeux: float | None = None
+    inclinaison: float | None = None
+    bouche: float | None = None
+
+
 class MesureVisage:
-    """Mesure l'ouverture moyenne des yeux et l'inclinaison de la tête."""
+    """Mesure les yeux, la bouche et l'inclinaison de la tête."""
 
     def __init__(self):
         self.maillage = mp.solutions.face_mesh.FaceMesh(
             max_num_faces=1, refine_landmarks=True)  # contours des paupières plus précis
 
-    def mesurer(self, image: np.ndarray) -> tuple[float | None, float | None]:
+    def mesurer(self, image: np.ndarray) -> Mesure:
         resultat = self.maillage.process(cv2.cvtColor(image, cv2.COLOR_BGR2RGB))
         if not resultat.multi_face_landmarks:
-            return None, None
+            return Mesure()
         hauteur, largeur = image.shape[:2]
         reperes = resultat.multi_face_landmarks[0].landmark
         # MediaPipe donne z à la même échelle que x.
         points = np.array([[p.x * largeur, p.y * hauteur, p.z * largeur] for p in reperes])
         yeux = (points[OEIL_DROIT, :2], points[OEIL_GAUCHE, :2])
         ouverture = np.mean([ouverture_oeil(oeil) for oeil in yeux])
-        return float(ouverture), inclinaison_tete(points[FRONT], points[MENTON])
+        return Mesure(float(ouverture), inclinaison_tete(points[FRONT], points[MENTON]),
+                      ouverture_bouche(points[LEVRES, :2]))
 
 
 @dataclass
@@ -56,6 +73,8 @@ class Etat:
     perclos: float  # part du temps yeux fermés sur la fenêtre
     yeux: float | None = None  # ouverture par rapport à la normale (1 = grands ouverts)
     inclinaison: float = 0.0  # degrés de plus que pendant le calibrage
+    baillement: bool = False  # vrai sur l'image où un bâillement est reconnu
+    baillements: int = 0  # nombre sur les cinq dernières minutes
 
 
 class DetecteurSomnolence:
@@ -103,7 +122,8 @@ class DetecteurSomnolence:
         self.mesure_sure = 0.0  # dernier instant où les yeux étaient bien visibles
 
     def ajouter(self, ouverture: float | None, instant: float,
-                inclinaison: float | None = None) -> Etat:
+                inclinaison: float | None = None, baille: bool = False) -> Etat:
+        """`baille` : on ferme les yeux en bâillant, ce n'est pas un endormissement."""
         if ouverture is None:
             return self._visage_perdu(instant)
 
@@ -135,7 +155,7 @@ class DetecteurSomnolence:
         while self.historique and instant - self.historique[0][0] > self.fenetre:
             self.historique.popleft()
 
-        if not self.ferme:
+        if not self.ferme or baille:
             self.ferme_depuis = None
         elif self.ferme_depuis is None:
             self.ferme_depuis = instant

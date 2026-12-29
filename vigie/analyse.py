@@ -3,6 +3,7 @@
 import cv2
 import numpy as np
 
+from .baillement import DetecteurBaillement, MainDevantBouche
 from .ecran import BLANC, ORANGE, ROUGE, VERT, ecrire
 from .emotions import ClassifieurEmotions, Lissage
 from .identite import Annuaire
@@ -13,6 +14,7 @@ COULEURS = {"calibrage": BLANC, "éveillé": VERT, "fatigué": ORANGE, "endormi"
 
 
 PATIENCE = 10.0  # secondes pendant lesquelles on attend le retour d'un visage
+BAILLEMENTS_MAX = 3  # en cinq minutes, au-delà la personne est considérée comme fatiguée
 
 
 class Analyse:
@@ -24,11 +26,19 @@ class Analyse:
         self.emotions = ClassifieurEmotions()
         self.mesure = MesureVisage()
         self.somnolence = DetecteurSomnolence()
+        self.mains = MainDevantBouche()
+        self.baillement = DetecteurBaillement()
         self.annuaire = Annuaire() if avec_identite else None
         self.principal: int | None = None
         self.derniere_boite: np.ndarray | None = None
         self.vu = 0.0  # dernier instant où le visage principal a été détecté
         self.details = False  # afficher les mesures à l'écran
+        self.mesures = ""
+
+    def recommencer(self) -> None:
+        """Nouveau calibrage."""
+        self.somnolence.recommencer()
+        self.baillement.recommencer()
 
     def traiter(self, image: np.ndarray, instant: float) -> tuple[np.ndarray, Etat | None, list]:
         pistes = self.suivi.mettre_a_jour(self.detecteur.detecter(image))
@@ -62,9 +72,10 @@ class Analyse:
                 textes.append(("ÉTAT DE SOMNOLENCE CONSTATÉ", 20, image.shape[0] - 90, ROUGE, 28))
                 cv2.rectangle(sortie, (0, 0), (image.shape[1] - 1, image.shape[0] - 1),
                               ROUGE[::-1], 12)
-            if self.details and etat.yeux is not None:
-                mesures = f"yeux {etat.yeux:.0%}   tête {etat.inclinaison:+.0f}°"
-                textes.append((mesures, 10, 10, BLANC, 16))
+            elif self.baillement.en_cours(instant):
+                textes.append(("BÂILLEMENT", 20, image.shape[0] - 90, ORANGE, 28))
+            if self.details:
+                textes.append((self.mesures, 10, 10, BLANC, 16))
         return (ecrire(sortie, textes) if textes else sortie), etat, infos
 
     def _vigilance(self, image, pistes, instant) -> Etat | None:
@@ -82,8 +93,24 @@ class Analyse:
         marge = 0.35 * max(largeur, hauteur)
         haut, gauche = int(max(y - marge, 0)), int(max(x - marge, 0))
         decoupe = image[haut:int(y + hauteur + marge), gauche:int(x + largeur + marge)]
-        ouverture, inclinaison = self.mesure.mesurer(np.ascontiguousarray(decoupe))
-        return self.somnolence.ajouter(ouverture, instant, inclinaison)
+        mesure = self.mesure.mesurer(np.ascontiguousarray(decoupe))
+        main = self.mains.detecter(image, self.derniere_boite, instant)
+
+        baille, yeux = False, None
+        if self.somnolence.reference is not None:
+            if mesure.yeux is not None:
+                yeux = mesure.yeux / self.somnolence.reference
+            baille = self.baillement.ajouter(mesure.bouche, yeux, main, instant)
+        etat = self.somnolence.ajouter(mesure.yeux, instant, mesure.inclinaison,
+                                       self.baillement.en_cours(instant))
+        etat.baillement, etat.baillements = baille, self.baillement.nombre
+        if etat.phase == "éveillé" and etat.baillements >= BAILLEMENTS_MAX:
+            etat.phase = "fatigué"
+        self.mesures = "   ".join([
+            "yeux " + ("?" if yeux is None else f"{yeux:.0%}"), f"tête {etat.inclinaison:+.0f}°",
+            "bouche " + ("?" if mesure.bouche is None else f"{mesure.bouche:.2f}"),
+            "main sur la bouche" if main else ""])
+        return etat
 
     def _choisir(self, pistes, instant):
         """Renvoie le visage à surveiller, ou None s'il est absent de cette image."""
@@ -100,7 +127,7 @@ class Analyse:
             self.principal = revenu.numero  # même personne, on garde son calibrage
             return revenu
         self.principal = plus_grand.numero
-        self.somnolence.recommencer()
+        self.recommencer()
         return plus_grand
 
     def _distance(self, piste) -> float:
