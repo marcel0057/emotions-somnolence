@@ -14,7 +14,12 @@ def test_lissage_ignore_une_image_isolee():
     lissage = Lissage()
     for i in range(30):
         lissage.ajouter(joie, i / 30)
-    assert lissage.ajouter(peur, 1.0)[0] == "joie"
+    lissage.ajouter(peur, 1.0)
+    assert lissage.lire()[0] == "joie"
     for i in range(31, 90):
-        nom, _ = lissage.ajouter(peur, i / 30)
-    assert nom == "peur"
+        lissage.ajouter(peur, i / 30)
+    assert lissage.lire()[0] == "peur"
+
+
+def test_sans_mesure_l_expression_est_incertaine():
+    assert Lissage().lire() == ("incertain", 0.0)
