@@ -26,9 +26,11 @@ def main():
     options.add_argument("--source", default="0", help="numéro de caméra ou fichier vidéo")
     options.add_argument("--sortie", help="enregistrer le résultat dans ce fichier .mp4")
     options.add_argument("--sans-fenetre", action="store_true", help="ne rien afficher")
+    options.add_argument("--sans-identite", action="store_true",
+                         help="ne pas chercher à reconnaître la personne")
     args = options.parse_args()
 
-    analyse = Analyse()
+    analyse = Analyse(avec_identite=not args.sans_identite)
     video, prochain_bip, total, phases = None, 0.0, 0, set()
     debut = time.perf_counter()
     for image, instant in images(args.source):
