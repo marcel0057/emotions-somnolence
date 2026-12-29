@@ -5,6 +5,7 @@ import numpy as np
 
 from .ecran import BLANC, ORANGE, ROUGE, VERT, ecrire
 from .emotions import ClassifieurEmotions, Lissage
+from .identite import Annuaire
 from .somnolence import DetecteurSomnolence, Etat, MesureYeux
 from .visages import DetecteurVisages, Suivi
 
@@ -14,12 +15,13 @@ COULEURS = {"calibrage": BLANC, "éveillé": VERT, "fatigué": ORANGE, "endormi"
 class Analyse:
     """La somnolence suit la personne la plus proche de la caméra."""
 
-    def __init__(self):
+    def __init__(self, avec_identite: bool = True):
         self.detecteur = DetecteurVisages()
         self.suivi = Suivi()
         self.emotions = ClassifieurEmotions()
         self.yeux = MesureYeux()
         self.somnolence = DetecteurSomnolence()
+        self.annuaire = Annuaire() if avec_identite else None
         self.principal: int | None = None
 
     def traiter(self, image: np.ndarray, instant: float) -> tuple[np.ndarray, Etat | None, list]:
@@ -32,11 +34,19 @@ class Analyse:
             lissage = memoire.setdefault("lissage", Lissage())
             emotion, confiance = lissage.ajouter(
                 self.emotions.probabilites(image, piste.visage), instant)
-            infos.append({"piste": piste.numero, "emotion": emotion, "confiance": confiance})
+            if self.annuaire and self.annuaire.personnes and instant >= memoire.get("verif", 0):
+                memoire["nom"], _ = self.annuaire.reconnaitre(
+                    self.annuaire.empreinte(image, piste.visage))
+                memoire["verif"] = instant + 1  # une vérification par seconde suffit
+            nom = memoire.get("nom")
+            infos.append({"piste": piste.numero, "nom": nom,
+                          "emotion": emotion, "confiance": confiance})
 
             x, y, largeur, hauteur = piste.visage[:4].astype(int)
             cv2.rectangle(sortie, (x, y), (x + largeur, y + hauteur), VERT[::-1], 2)
-            textes.append((f"{emotion} {confiance:.0%}", max(x, 5), max(y - 30, 5), BLANC, 18))
+            etiquette = f"{emotion} {confiance:.0%}"
+            textes.append((f"{nom} : {etiquette}" if nom else etiquette,
+                           max(x, 5), max(y - 30, 5), BLANC, 18))
 
         etat = self._vigilance(image, pistes, instant)
         if etat:
