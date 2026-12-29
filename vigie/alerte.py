@@ -1,14 +1,14 @@
-"""Alerte sonore : trois bips, puis une voix qui annonce la somnolence."""
+"""Messages vocaux : « État de somnolence constaté » et « Bâillement détecté »."""
 
 import shutil
 import subprocess
 import sys
 from pathlib import Path
 
-SON = Path(__file__).resolve().parent.parent / "sons" / "alerte.wav"
+SONS = Path(__file__).resolve().parent.parent / "sons"
 
 
-def jouer(fichier: Path = SON) -> None:
+def jouer(fichier: Path) -> None:
     """Lance le son sans attendre la fin, pour ne pas figer l'image."""
     if sys.platform == "win32":
         import winsound
@@ -23,14 +23,15 @@ def jouer(fichier: Path = SON) -> None:
 
 
 class Alerte:
-    """Répète le message tant que la personne dort, sans qu'il se chevauche."""
+    """Annonce les messages à voix haute, sans qu'ils se chevauchent."""
 
     def __init__(self, intervalle: float = 5.0, lecture=jouer):
-        self.intervalle = intervalle  # le son dure un peu plus de 3 secondes
+        self.intervalle = intervalle  # le plus long dure un peu plus de 3 secondes
         self.lecture = lecture
         self.prochaine = 0.0
 
-    def sonner(self, instant: float) -> None:
+    def dire(self, message: str, instant: float) -> None:
+        """`message` est le nom d'un fichier du dossier sons, sans l'extension."""
         if instant >= self.prochaine:
             self.prochaine = instant + self.intervalle
-            self.lecture()
+            self.lecture(SONS / f"{message}.wav")

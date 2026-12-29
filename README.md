@@ -1,6 +1,6 @@
 # Émotions et somnolence à la webcam
 
-Ce programme lit l'expression d'un visage en direct (joie, tristesse, colère, peur, dégoût, surprise ou neutre) et donne l'alerte quand la personne garde les yeux fermés plus d'une seconde et demie, tête droite ou baissée : trois bips, puis une voix qui dit « État de somnolence constaté ». Il peut aussi reconnaître les personnes qui ont accepté d'être enregistrées.
+Ce programme lit l'expression d'un visage en direct (joie, tristesse, colère, peur, dégoût, surprise ou neutre) et donne l'alerte quand la personne garde les yeux fermés plus d'une seconde et demie, tête droite ou baissée : trois bips, puis une voix qui dit « État de somnolence constaté ». Il signale aussi les bâillements, même avec la main devant la bouche. Il peut aussi reconnaître les personnes qui ont accepté d'être enregistrées.
 
 Tout se passe sur le PC, sans carte graphique et sans envoyer d'image sur Internet.
 
@@ -41,14 +41,27 @@ Pour la somnolence, le seuil dépend de chaque personne. Le programme mesure l'o
 
 Baisser la tête ne suffit pas : on le fait tout le temps en étant réveillé. Comme les paupières descendent quand on regarde vers le bas, le seuil passe de 55 à 35 % et il faut deux secondes et demie de fermeture. Si le visage disparaît alors que la tête tombait les yeux déjà fermés, l'alerte continue jusqu'à son retour, 20 secondes au maximum.
 
-Sur 16 enregistrements annotés de conducteurs (49 minutes, mesures tirées du jeu de données DMD), cette règle retrouve 63 des 65 fermetures de plus d'une seconde et demie, avec 2 fausses alertes. La première version en retrouvait 50, avec 47 fausses alertes. Les réglages ont été choisis sur ces mêmes enregistrements, donc le résultat sera sans doute un peu moins bon ailleurs.
+### Bâillements
+
+Bouche visible, un bâillement est une bouche grande ouverte pendant au moins une seconde. En parlant, elle ne s'ouvre que par petits coups.
+
+Quand la main couvre la bouche, MediaPipe place les lèvres comme si elles étaient fermées. Le programme cherche donc une main sur la bouche, puis un de ces deux signes : la bouche commençait à s'ouvrir juste avant, ou les yeux se plissent. Une main posée là pour réfléchir ne déclenche rien.
+
+Au troisième bâillement en cinq minutes, l'état passe à « fatigué » et l'alerte de somnolence est lancée.
+
+### Résultats
+
+Sur 16 enregistrements annotés de conducteurs (49 minutes, mesures tirées du jeu de données DMD), cette règle retrouve 63 des 65 fermetures de plus d'une seconde et demie, avec 2 fausses alertes. La première version en retrouvait 50, avec 47 fausses alertes. Pour les bâillements bouche visible, il en trouve 36 sur 38, avec 1 erreur. Avec la main, je n'ai que les mesures du visage et pas les images, donc la main a été simulée : 33 sur 36 si elle est vue 60 % du temps.
+
+Les réglages ont été choisis sur ces mêmes enregistrements, donc le résultat sera sans doute un peu moins bon ailleurs.
 
 ```
 vigie/
   visages.py      détection, alignement, suivi d'une image à l'autre
   emotions.py     classification et lissage
   somnolence.py   yeux fermés, tête baissée, calibrage
-  alerte.py       bips et message vocal
+  baillement.py   bouche ouverte, main devant la bouche
+  alerte.py       messages vocaux
   identite.py     reconnaissance des personnes enregistrées
   analyse.py      assemblage et dessin
 ```
@@ -62,11 +75,12 @@ Les réseaux de neurones sont pré-entraînés. Le projet porte sur ce qu'il y a
 | [YuNet](https://github.com/opencv/opencv_zoo/tree/main/models/face_detection_yunet) | détection | MIT |
 | [MobileFaceNet, Progressive Teacher](https://github.com/opencv/opencv_zoo/tree/main/models/facial_expression_recognition) | expressions | Apache 2.0 |
 | [SFace](https://github.com/opencv/opencv_zoo/tree/main/models/face_recognition_sface) | identité | Apache 2.0 |
-| [MediaPipe Face Mesh](https://github.com/google-ai-edge/mediapipe) | paupières | Apache 2.0 |
+| [MediaPipe Face Mesh](https://github.com/google-ai-edge/mediapipe) | paupières, lèvres, inclinaison | Apache 2.0 |
+| [MediaPipe Hands](https://github.com/google-ai-edge/mediapipe) | main devant la bouche | Apache 2.0 |
 
 OpenCV Zoo annonce 88,27 % de bonnes réponses sur RAF-DB pour le modèle d'expressions. Ce score n'a pas été remesuré ici. `evaluer.py` permet de le faire sur ses propres images.
 
-Le message de `sons/alerte.wav` est une voix de synthèse, générée avec [Piper](https://github.com/OHF-Voice/piper1-gpl) et la voix française SIWIS (CC BY 4.0).
+Les messages du dossier `sons` sont une voix de synthèse, générée avec [Piper](https://github.com/OHF-Voice/piper1-gpl) et la voix française SIWIS (CC BY 4.0).
 
 ## Limites
 
