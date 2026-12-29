@@ -1,1 +1,1 @@
-"""Émotions et somnolence à la webcam."""
+"""Émotions, somnolence et reconnaissance du visage à la webcam."""

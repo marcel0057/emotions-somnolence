@@ -17,6 +17,10 @@ MODELES = {
         "facial_expression_recognition_mobilefacenet_2022july.onnx",
         "4f61307602fc089ce20488a31d4e4614e3c9753a7d6c41578c854858b183e1a9",
     ),
+    "identite": (
+        "face_recognition_sface/face_recognition_sface_2021dec.onnx",
+        "0ba9fbfa01b5270c96627c4ef784da859931e02f04419c829e83484087c34e79",
+    ),
 }
 
 
