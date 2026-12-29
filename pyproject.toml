@@ -1,0 +1,17 @@
+[project]
+name = "emotions-somnolence"
+version = "0.1.0"
+description = "Expressions du visage et détection de somnolence à la webcam"
+readme = "README.md"
+requires-python = ">=3.11,<3.13"
+license = "MIT"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+
+[tool.ruff]
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B"]
